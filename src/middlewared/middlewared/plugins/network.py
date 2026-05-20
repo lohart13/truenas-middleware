@@ -371,6 +371,7 @@ class InterfaceService(CRUDService):
                 'address': config['int_address'],
                 'netmask': config['int_netmask'],
             })
+            iface['primary_alias'] = config['int_address']
 
         filters = [('alias_interface', '=', config['id'])]
         for alias in self.middleware.call_sync('datastore.query', 'network.alias', filters):
@@ -763,6 +764,7 @@ class InterfaceService(CRUDService):
         verrors.check()
 
         await self.__save_datastores()
+        self._reorder_aliases(data)
 
         name = data.get('name')
         if name is None:
@@ -866,6 +868,19 @@ class InterfaceService(CRUDService):
             )
 
         await self.middleware.run_in_thread(self.__validate_aliases, verrors, schema_name, data, ifaces)
+
+        if (primary_alias := data.get('primary_alias')) is not None:
+            alias_addresses = {str(a['address']) for a in (data.get('aliases') or [])}
+            if not alias_addresses:
+                verrors.add(
+                    f'{schema_name}.primary_alias',
+                    'Cannot set a primary alias when no aliases are configured.',
+                )
+            elif str(primary_alias) not in alias_addresses:
+                verrors.add(
+                    f'{schema_name}.primary_alias',
+                    'Primary alias must be one of the configured alias addresses.',
+                )
 
         bridge_used = {}
         vlan_used = {}
@@ -1139,6 +1154,31 @@ class InterfaceService(CRUDService):
                 'datastore.insert', 'network.alias', dict(**alias), {'prefix': 'alias_'}
             )
 
+    @staticmethod
+    def _reorder_aliases(data):
+        """Move the chosen primary alias to position 0.
+
+        Also reorders failover_aliases and failover_virtual_aliases in lockstep so their
+        positional correspondence to aliases is preserved.
+        """
+        aliases = data.get('aliases') or []
+        primary_alias = data.get('primary_alias')
+        if not aliases or primary_alias is None:
+            return
+
+        primary_idx = next(
+            (i for i, a in enumerate(aliases) if str(a['address']) == str(primary_alias)), 0
+        )
+        if primary_idx == 0:
+            return
+
+        aliases.insert(0, aliases.pop(primary_idx))
+
+        for key in ('failover_aliases', 'failover_virtual_aliases'):
+            fa = data.get(key) or []
+            if len(fa) > primary_idx:
+                fa.insert(0, fa.pop(primary_idx))
+
     @private
     def convert_aliases_to_datastore(self, data):
         da = data['aliases']
@@ -1275,6 +1315,7 @@ class InterfaceService(CRUDService):
         verrors.check()
 
         await self.__save_datastores()
+        self._reorder_aliases(new)
 
         interface_id = None
         try:
