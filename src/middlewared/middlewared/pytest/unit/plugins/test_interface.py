@@ -376,3 +376,43 @@ async def test__interfaces_service__update_mtu_options():
             },
         )
     assert 'options: Extra inputs are not permitted' in str(ve.value)
+
+
+@pytest.mark.asyncio
+async def test__interfaces_service__create_lagg_primary_alias_without_aliases():
+
+    m = Middleware()
+    m['interface.query'] = Mock(return_value=INTERFACES)
+    m['interface.lag_supported_protocols'] = Mock(return_value=['LACP'])
+    m['datastore.query'] = Mock(return_value=[])
+    m['network.common.check_failover_disabled'] = Mock()
+
+    with pytest.raises(ValidationErrors) as ve:
+        await create_service(m, InterfaceService).do_create({
+            'type': 'LINK_AGGREGATION',
+            'lag_protocol': 'LACP',
+            'lag_ports': ['em0', 'em1'],
+            'aliases': [],
+            'primary_alias': '1.1.1.1',
+        })
+    assert 'interface_create.primary_alias' in ve.value
+
+
+@pytest.mark.asyncio
+async def test__interfaces_service__create_lagg_primary_alias_not_in_aliases():
+
+    m = Middleware()
+    m['interface.query'] = Mock(return_value=INTERFACES)
+    m['interface.lag_supported_protocols'] = Mock(return_value=['LACP'])
+    m['datastore.query'] = Mock(return_value=[])
+    m['network.common.check_failover_disabled'] = Mock()
+
+    with pytest.raises(ValidationErrors) as ve:
+        await create_service(m, InterfaceService).do_create({
+            'type': 'LINK_AGGREGATION',
+            'lag_protocol': 'LACP',
+            'lag_ports': ['em0', 'em1'],
+            'aliases': [{'address': '1.1.1.1', 'netmask': 24}],
+            'primary_alias': '2.2.2.2',
+        })
+    assert 'interface_create.primary_alias' in ve.value

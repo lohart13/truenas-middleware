@@ -146,6 +146,9 @@ class InterfaceEntry(BaseModel):
     """Current runtime state information for the interface."""
     aliases: list[InterfaceEntryAlias]
     """List of IP address aliases configured on the interface."""
+    primary_alias: IPvAnyAddress | None = None
+    """The primary IP address for this interface. This address is applied to the interface first, which determines
+    gateway source selection when multiple IPs share a subnet. Matches one of the entries in `aliases`."""
     ipv4_dhcp: bool
     """Whether IPv4 DHCP is enabled for automatic IP address assignment."""
     ipv6_auto: bool
@@ -230,6 +233,10 @@ class InterfaceCreate(BaseModel):
     """Enable IPv6 autoconfiguration."""
     aliases: UniqueList[InterfaceCreateAlias] = []
     """List of IP address aliases to configure on the interface."""
+    primary_alias: IPvAnyAddress | None = None
+    """The IP address from `aliases` to designate as the primary interface address. The primary address is applied
+    first to the interface, which determines gateway source selection when multiple IPs share a subnet. Must match
+    one of the configured alias addresses. If not set, the first alias is used as the primary."""
     failover_critical: bool = False
     """Whether this interface is critical for failover functionality. Critical interfaces are monitored for \
     failover events and can trigger failover when they fail."""
